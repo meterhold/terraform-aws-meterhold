@@ -1,0 +1,5 @@
+.terraform/
+lambda.zip
+*.tfstate
+*.tfstate.backup
+.terraform.lock.hcl
