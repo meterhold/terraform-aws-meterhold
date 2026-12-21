@@ -1,5 +1,5 @@
 variable "lambda_zip_url" {
-  description = "HTTPS URL of the MeterHold Lambda zip. The v0.3.1 GitHub release asset is lambda.zip."
+  description = "HTTPS URL of the MeterHold Lambda zip. The v0.4.0 GitHub release asset is lambda.zip."
   type        = string
 }
 
@@ -78,7 +78,7 @@ variable "shared_key_secret_arn" {
 }
 
 variable "control_plane_event_bus_arn" {
-  description = "Optional Pro control-plane bus. Null leaves the extra PutEvents grant off."
+  description = "Optional secondary EventBridge bus ARN (for example, an in-organization FinOps hub bus). Null leaves the extra PutEvents grant off."
   type        = string
   default     = null
   nullable    = true
@@ -124,4 +124,16 @@ variable "function_url_principal" {
   type        = string
   default     = null
   nullable    = true
+}
+
+variable "enable_ledger_stream" {
+  description = "Enable DynamoDB Streams (NEW_AND_OLD_IMAGES) on the MeterHold table for downstream ledger consumers."
+  type        = bool
+  default     = false
+}
+
+variable "trust_baggage_headers" {
+  description = "Allow opt-in W3C baggage headers (meterhold-root-run and meterhold-root-cap) to hydrate omitted root-run caps on POST /v1/reserve."
+  type        = bool
+  default     = false
 }
