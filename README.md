@@ -4,9 +4,9 @@ Applies MeterHold into the caller's AWS account. The module downloads a publishe
 
 ```hcl
 module "meterhold" {
-  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.3.1"
+  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.4.0"
 
-  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.3.1/lambda.zip"
+  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.4.0/lambda.zip"
   lambda_zip_sha256 = "<base64 sha256 printed on the release>"
 }
 ```
