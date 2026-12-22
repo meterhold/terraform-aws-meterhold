@@ -1,5 +1,5 @@
 variable "lambda_zip_url" {
-  description = "HTTPS URL of the MeterHold Lambda zip. The v0.4.0 GitHub release asset is lambda.zip."
+  description = "HTTPS URL of the MeterHold Lambda zip. The v0.5.0 GitHub release asset is lambda.zip."
   type        = string
 }
 
