@@ -16,11 +16,12 @@ Idle cost stays at `~$0/mo` (DynamoDB on-demand + Lambda duration only — no NA
 
 ## Usage
 
-### Direct Git Source (Pinned to `v0.5.0`)
+### Terraform Registry (Recommended)
 
 ```hcl
 module "meterhold" {
-  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.5.0"
+  source  = "meterhold/meterhold/aws"
+  version = "~> 0.5.0"
 
   aws_region        = "us-east-1"
   environment       = "prod"
@@ -33,12 +34,11 @@ module "meterhold" {
 }
 ```
 
-### Terraform Registry (Once Published)
+### Direct Git Source (Pinned to `v0.5.0`)
 
 ```hcl
 module "meterhold" {
-  source  = "meterhold/meterhold/aws"
-  version = "~> 0.5.0"
+  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.5.0"
 
   aws_region        = "us-east-1"
   environment       = "prod"
@@ -95,6 +95,7 @@ module "meterhold" {
 
 ## Documentation & License
 
+- **Terraform Registry:** [registry.terraform.io/modules/meterhold/meterhold/aws](https://registry.terraform.io/modules/meterhold/meterhold/aws/latest)
 - **Core Repository & SDKs (TypeScript + Python 3.11+):** [github.com/meterhold/meterhold](https://github.com/meterhold/meterhold)
 - **Interactive Margin Simulator & In-VPC Diagnostics:** [compositelogic.com/meterhold](https://www.compositelogic.com/meterhold)
 
