@@ -10,7 +10,7 @@ The module downloads a published `lambda.zip` release artifact directly (no loca
 
 Idle cost stays at `~$0/mo` (DynamoDB on-demand + Lambda duration only — no NAT Gateway, no Redis, and no Postgres).
 
-> **Upgrade note (`v0.4.0` → `v0.5.0`):** Zero DynamoDB schema changes and zero Terraform breaking changes. `v0.5.0` TypeScript and Python SDKs (`RunTranche`, `wrap_openai`, `wrap_anthropic`, `wrap_bedrock`) operate cleanly over `v0.4.0` and `v0.5.0` control planes.
+> **Upgrade note (`v0.5.0` → `v0.5.1`):** Adds `"rootRunId"` to sparse `GSI1` `non_key_attributes` (in-place GSI projection update on existing tables), opt-in `auto_throttle_on_soft_warn` (`default = false`), air-gapped S3 deployment inputs (`lambda_s3_bucket` / `lambda_s3_key`), and Base64 SHA-256 verification on `lambda.zip` downloads.
 
 ---
 
@@ -21,29 +21,30 @@ Idle cost stays at `~$0/mo` (DynamoDB on-demand + Lambda duration only — no NA
 ```hcl
 module "meterhold" {
   source  = "meterhold/meterhold/aws"
-  version = "~> 0.5.0"
+  version = "~> 0.5.1"
 
   aws_region        = "us-east-1"
   environment       = "prod"
-  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.5.0/lambda.zip"
-  lambda_zip_sha256 = "YOFMDiYRK32HsSuyPJnBL4C/CXSX4S4vZlgB9jc05OI="
+  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.5.1/lambda.zip"
+  lambda_zip_sha256 = "M3HWz7ofx7IAokwDkqLigiN/RDTXMspomEsiyRiDgPw="
 
   # Optional: switch to zero per-request IAM-signed Function URL & enable DynamoDB Streams
-  # ingress_type         = "function_url"
-  # enable_ledger_stream = true
+  # ingress_type               = "function_url"
+  # enable_ledger_stream       = true
+  # auto_throttle_on_soft_warn = true
 }
 ```
 
-### Direct Git Source (Pinned to `v0.5.0`)
+### Direct Git Source (Pinned to `v0.5.1`)
 
 ```hcl
 module "meterhold" {
-  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.5.0"
+  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.5.1"
 
   aws_region        = "us-east-1"
   environment       = "prod"
-  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.5.0/lambda.zip"
-  lambda_zip_sha256 = "YOFMDiYRK32HsSuyPJnBL4C/CXSX4S4vZlgB9jc05OI="
+  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.5.1/lambda.zip"
+  lambda_zip_sha256 = "M3HWz7ofx7IAokwDkqLigiN/RDTXMspomEsiyRiDgPw="
 }
 ```
 
@@ -60,8 +61,10 @@ module "meterhold" {
 
 | Name | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `lambda_zip_url` | Yes | — | HTTPS URL of the MeterHold `lambda.zip` GitHub release asset (`v0.5.0`). |
-| `lambda_zip_sha256` | Yes | — | Base64 SHA-256 of `lambda.zip`. Changing it triggers a Lambda code update. |
+| `lambda_zip_url` | Conditional | `null` | HTTPS URL of the MeterHold `lambda.zip` GitHub release asset (`v0.5.1`). Required unless `lambda_s3_bucket` + `lambda_s3_key` are set. |
+| `lambda_zip_sha256` | Conditional | `null` | Base64 SHA-256 of `lambda.zip` (verified during `local-exec` download). Required when `lambda_zip_url` is set. |
+| `lambda_s3_bucket` | No | `null` | Optional S3 bucket hosting `lambda.zip` for air-gapped CI/CD deployments (pair with `lambda_s3_key`). |
+| `lambda_s3_key` | No | `null` | Optional S3 object key for `lambda.zip` when deploying from S3. |
 | `aws_region` | No | `"us-east-1"` | AWS region for the MeterHold stack. |
 | `environment` | No | `"dev"` | Environment suffix (`<name_prefix>-<environment>`). |
 | `name_prefix` | No | `"meterhold"` | Lowercase alphanumeric/hyphen prefix (`2–32` chars). |
@@ -71,6 +74,7 @@ module "meterhold" {
 | `api_auth_mode` | No | `"AWS_IAM"` | `"AWS_IAM"` (recommended in-account SigV4) or `"NONE"` (requires `shared_key_secret_arn`). |
 | `enable_ledger_stream` | No | `false` | Enables DynamoDB Streams (`NEW_AND_OLD_IMAGES`) for Stripe Billing Meters / FinOps export consumers. |
 | `trust_baggage_headers` | No | `false` | Opt-in W3C `baggage` (`meterhold-root-run`, `meterhold-root-cap`) hydration behind trusted callers. |
+| `auto_throttle_on_soft_warn` | No | `false` | Opt-in automatic transition of `ACTIVE` monthly caps to `THROTTLED` when crossing `soft_warn_pct`. |
 | `soft_warn_pct` | No | `80` | Utilization percentage that emits `BudgetThresholdReached`. |
 | `default_run_hard_cap_usd` | No | `null` | Optional fallback per-run cap in USD when `runId` omits `runHardCapMicroUsd`. |
 | `shared_key_secret_arn` | No | `null` | Secrets Manager ARN read at cold start (required when `api_auth_mode = "NONE"`). |
