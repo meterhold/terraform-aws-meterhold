@@ -1,10 +1,32 @@
 data "aws_caller_identity" "current" {}
 
 resource "terraform_data" "lambda_zip" {
-  triggers_replace = [var.lambda_zip_sha256]
+  count            = var.lambda_s3_bucket == null ? 1 : 0
+  triggers_replace = [var.lambda_zip_url, var.lambda_zip_sha256]
+
+  lifecycle {
+    precondition {
+      condition     = var.lambda_zip_url != null && var.lambda_zip_sha256 != null
+      error_message = "lambda_zip_url and lambda_zip_sha256 are required when lambda_s3_bucket is null."
+    }
+  }
 
   provisioner "local-exec" {
-    command = "curl -fsSL -o ${path.module}/lambda.zip ${var.lambda_zip_url}"
+    environment = {
+      ZIP_PATH     = "${path.module}/lambda.zip"
+      ZIP_URL      = try(coalesce(var.lambda_zip_url), "")
+      EXPECTED_SHA = try(coalesce(var.lambda_zip_sha256), "")
+    }
+    command = <<-EOT
+      set -eu
+      curl -fsSL -o "$ZIP_PATH" "$ZIP_URL"
+      ACTUAL_SHA="$(openssl dgst -sha256 -binary "$ZIP_PATH" | openssl base64 -A)"
+      if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+        rm -f "$ZIP_PATH"
+        echo "SHA-256 mismatch for $ZIP_URL: expected $EXPECTED_SHA, got $ACTUAL_SHA" >&2
+        exit 1
+      fi
+    EOT
   }
 }
 
@@ -19,7 +41,9 @@ resource "aws_lambda_function" "api" {
   runtime          = "nodejs22.x"
   handler          = "index.handler"
   architectures    = ["arm64"]
-  filename         = "${path.module}/lambda.zip"
+  filename         = var.lambda_s3_bucket == null ? "${path.module}/lambda.zip" : null
+  s3_bucket        = var.lambda_s3_bucket
+  s3_key           = var.lambda_s3_key
   source_code_hash = var.lambda_zip_sha256
   timeout          = 10
   memory_size      = var.memory_size
@@ -37,6 +61,22 @@ resource "aws_lambda_function" "api" {
       RATE_CARD_JSON                  = var.rate_card_json == null ? "" : var.rate_card_json
       TENANT_CAPS_JSON                = var.tenant_caps_json == null ? "" : var.tenant_caps_json
       TRUST_BAGGAGE_HEADERS           = var.trust_baggage_headers ? "true" : "false"
+      AUTO_THROTTLE_ON_SOFT_WARN      = var.auto_throttle_on_soft_warn ? "true" : "false"
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = (var.lambda_s3_bucket == null) == (var.lambda_s3_key == null)
+      error_message = "lambda_s3_bucket and lambda_s3_key must either both be set or both be null."
+    }
+    precondition {
+      condition     = var.lambda_s3_bucket != null || (var.lambda_zip_url != null && var.lambda_zip_sha256 != null)
+      error_message = "Either lambda_s3_bucket and lambda_s3_key or lambda_zip_url and lambda_zip_sha256 must be provided."
+    }
+    precondition {
+      condition     = var.lambda_s3_bucket == null || var.lambda_zip_url == null
+      error_message = "Specify either lambda_s3_bucket/lambda_s3_key or lambda_zip_url, not both."
     }
   }
 
