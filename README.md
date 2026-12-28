@@ -27,7 +27,7 @@ module "meterhold" {
   aws_region        = "us-east-1"
   environment       = "prod"
   lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.6.0/lambda.zip"
-  lambda_zip_sha256 = "<base64-sha256-from-v0.6.0-release>"
+  lambda_zip_sha256 = "eFrvNzIsHm+VDe8sitjtaSlA01LQHrqxKTlBcaf2sio="
 
   # Optional Day-1 Shadow Rollout & Ops Alarms:
   # enforcement_mode           = "shadow" # flip to "enforce" after observing real traffic
@@ -47,7 +47,7 @@ module "meterhold" {
   aws_region        = "us-east-1"
   environment       = "prod"
   lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.6.0/lambda.zip"
-  lambda_zip_sha256 = "<base64-sha256-from-v0.6.0-release>"
+  lambda_zip_sha256 = "eFrvNzIsHm+VDe8sitjtaSlA01LQHrqxKTlBcaf2sio="
 }
 ```
 
