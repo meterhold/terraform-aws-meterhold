@@ -1,5 +1,5 @@
 variable "lambda_zip_url" {
-  description = "HTTPS URL of the MeterHold Lambda zip (the v0.5.1 GitHub release asset is lambda.zip). Omit when deploying from S3 via lambda_s3_bucket and lambda_s3_key."
+  description = "HTTPS URL of the MeterHold Lambda zip (the v0.6.0 GitHub release asset is lambda.zip). Omit when deploying from S3 via lambda_s3_bucket and lambda_s3_key."
   type        = string
   default     = null
   nullable    = true
@@ -160,4 +160,21 @@ variable "lambda_s3_key" {
   type        = string
   default     = null
   nullable    = true
+}
+
+variable "enforcement_mode" {
+  description = "Global enforcement mode: enforce (default, denies or downgrades over-cap requests) or shadow (observe-only rollout admitting budget/loop/freeze overages while recording counterfactual shadow counters)."
+  type        = string
+  default     = "enforce"
+
+  validation {
+    condition     = contains(["enforce", "shadow"], var.enforcement_mode)
+    error_message = "enforcement_mode must be enforce or shadow."
+  }
+}
+
+variable "enable_ops_alarms" {
+  description = "Provision 6 CloudWatch Logs metric filters and 3 CloudWatch alarms (Lambda errors, p95 duration, internal_error logs) with treat_missing_data = notBreaching. Opt-in because standard AWS CloudWatch custom metric and alarm fees (~$2.10/mo outside AWS Free Tier) apply above the ~$0/mo idle baseline."
+  type        = bool
+  default     = false
 }

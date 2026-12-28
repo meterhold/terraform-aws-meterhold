@@ -4,13 +4,14 @@ Terraform module that deploys **[MeterHold™](https://github.com/meterhold/mete
 
 The module downloads a published `lambda.zip` release artifact directly (no local Node.js build required) and provisions:
 - One on-demand (`PAY_PER_REQUEST`) DynamoDB table with sparse `GSI1`, PITR, SSE, TTL, and optional DynamoDB Streams (`enable_ledger_stream`)
-- One 512 MB ARM64 Node.js 22 Lambda function with 14-day CloudWatch Logs retention and least-privilege IAM (zero `dynamodb:Scan`)
+- One 512 MB ARM64 Node.js 22 Lambda function with 14-day CloudWatch Logs retention, Shadow/Enforce rollout toggle (`enforcement_mode`), and least-privilege IAM (zero `dynamodb:Scan`)
 - One EventBridge bus for monthly threshold (`BudgetThresholdReached`) and breach (`BudgetBreached`) alerts
+- Optional CloudWatch Logs metric filters & alarms (`enable_ops_alarms`, `treat_missing_data = "notBreaching"`)
 - IAM-signed API Gateway HTTP API (`http_api`, default) or zero per-request Lambda Function URL (`function_url`)
 
-Idle cost stays at `~$0/mo` (DynamoDB on-demand + Lambda duration only — no NAT Gateway, no Redis, and no Postgres).
+Idle cost stays at `~$0/mo` by default (DynamoDB on-demand + Lambda duration only — no NAT Gateway, no Redis, and no Postgres; optional `enable_ops_alarms = true` adds standard AWS CloudWatch custom metric/alarm charges of `~$2.10/mo` outside AWS Free Tier).
 
-> **Upgrade note (`v0.5.0` → `v0.5.1`):** Adds `"rootRunId"` to sparse `GSI1` `non_key_attributes` (in-place GSI projection update on existing tables), opt-in `auto_throttle_on_soft_warn` (`default = false`), air-gapped S3 deployment inputs (`lambda_s3_bucket` / `lambda_s3_key`), and Base64 SHA-256 verification on `lambda.zip` downloads.
+> **Upgrade note (`v0.5.1` → `v0.6.0`):** Zero DynamoDB schema or GSI changes. Adds `enforcement_mode` (`"enforce"` default, `"shadow"` observe-only rollout), opt-in `enable_ops_alarms` (`default = false`, 6 log metric filters + 3 `notBreaching` CloudWatch alarms), non-whitespace `trimspace(...)` S3 preconditions, and atomic `"$ZIP_PATH.tmp"` download + Base64 SHA-256 verification before `mv -f`.
 
 ---
 
@@ -21,30 +22,32 @@ Idle cost stays at `~$0/mo` (DynamoDB on-demand + Lambda duration only — no NA
 ```hcl
 module "meterhold" {
   source  = "meterhold/meterhold/aws"
-  version = "~> 0.5.1"
+  version = "~> 0.6.0"
 
   aws_region        = "us-east-1"
   environment       = "prod"
-  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.5.1/lambda.zip"
-  lambda_zip_sha256 = "M3HWz7ofx7IAokwDkqLigiN/RDTXMspomEsiyRiDgPw="
+  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.6.0/lambda.zip"
+  lambda_zip_sha256 = "<base64-sha256-from-v0.6.0-release>"
 
-  # Optional: switch to zero per-request IAM-signed Function URL & enable DynamoDB Streams
+  # Optional Day-1 Shadow Rollout & Ops Alarms:
+  # enforcement_mode           = "shadow" # flip to "enforce" after observing real traffic
+  # enable_ops_alarms          = true
   # ingress_type               = "function_url"
   # enable_ledger_stream       = true
   # auto_throttle_on_soft_warn = true
 }
 ```
 
-### Direct Git Source (Pinned to `v0.5.1`)
+### Direct Git Source (Pinned to `v0.6.0`)
 
 ```hcl
 module "meterhold" {
-  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.5.1"
+  source = "git::https://github.com/meterhold/terraform-aws-meterhold.git?ref=v0.6.0"
 
   aws_region        = "us-east-1"
   environment       = "prod"
-  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.5.1/lambda.zip"
-  lambda_zip_sha256 = "M3HWz7ofx7IAokwDkqLigiN/RDTXMspomEsiyRiDgPw="
+  lambda_zip_url    = "https://github.com/meterhold/meterhold/releases/download/v0.6.0/lambda.zip"
+  lambda_zip_sha256 = "<base64-sha256-from-v0.6.0-release>"
 }
 ```
 
@@ -61,10 +64,12 @@ module "meterhold" {
 
 | Name | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `lambda_zip_url` | Conditional | `null` | HTTPS URL of the MeterHold `lambda.zip` GitHub release asset (`v0.5.1`). Required unless `lambda_s3_bucket` + `lambda_s3_key` are set. |
-| `lambda_zip_sha256` | Conditional | `null` | Base64 SHA-256 of `lambda.zip` (verified during `local-exec` download). Required when `lambda_zip_url` is set. |
+| `lambda_zip_url` | Conditional | `null` | HTTPS URL of the MeterHold `lambda.zip` GitHub release asset (`v0.6.0`). Required unless `lambda_s3_bucket` + `lambda_s3_key` are set. |
+| `lambda_zip_sha256` | Conditional | `null` | Base64 SHA-256 of `lambda.zip` (verified atomically on `lambda.zip.tmp` before rename). Required when `lambda_zip_url` is set. |
 | `lambda_s3_bucket` | No | `null` | Optional S3 bucket hosting `lambda.zip` for air-gapped CI/CD deployments (pair with `lambda_s3_key`). |
 | `lambda_s3_key` | No | `null` | Optional S3 object key for `lambda.zip` when deploying from S3. |
+| `enforcement_mode` | No | `"enforce"` | `"enforce"` (default hard caps & tier-down) or `"shadow"` (observe-only Day-1 rollout recording `wouldBlockMicroUsd` / `shadowDeniedCount` without `429` budget cutoffs). |
+| `enable_ops_alarms` | No | `false` | Opt-in 6 CloudWatch Logs metric filters + 3 CloudWatch alarms (`lambda_errors`, `lambda_duration_p95`, `internal_error_logs`) with `treat_missing_data = "notBreaching"` (`~$2.10/mo` outside AWS Free Tier). |
 | `aws_region` | No | `"us-east-1"` | AWS region for the MeterHold stack. |
 | `environment` | No | `"dev"` | Environment suffix (`<name_prefix>-<environment>`). |
 | `name_prefix` | No | `"meterhold"` | Lowercase alphanumeric/hyphen prefix (`2–32` chars). |

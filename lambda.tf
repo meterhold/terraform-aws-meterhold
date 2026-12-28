@@ -6,26 +6,32 @@ resource "terraform_data" "lambda_zip" {
 
   lifecycle {
     precondition {
-      condition     = var.lambda_zip_url != null && var.lambda_zip_sha256 != null
-      error_message = "lambda_zip_url and lambda_zip_sha256 are required when lambda_s3_bucket is null."
+      condition = (
+        trimspace(var.lambda_zip_url != null ? var.lambda_zip_url : "") != "" &&
+        trimspace(var.lambda_zip_sha256 != null ? var.lambda_zip_sha256 : "") != ""
+      )
+      error_message = "Non-empty lambda_zip_url and lambda_zip_sha256 are required when lambda_s3_bucket is null."
     }
   }
 
   provisioner "local-exec" {
     environment = {
       ZIP_PATH     = "${path.module}/lambda.zip"
-      ZIP_URL      = try(coalesce(var.lambda_zip_url), "")
-      EXPECTED_SHA = try(coalesce(var.lambda_zip_sha256), "")
+      ZIP_URL      = var.lambda_zip_url != null ? trimspace(var.lambda_zip_url) : ""
+      EXPECTED_SHA = var.lambda_zip_sha256 != null ? trimspace(var.lambda_zip_sha256) : ""
     }
     command = <<-EOT
       set -eu
-      curl -fsSL -o "$ZIP_PATH" "$ZIP_URL"
-      ACTUAL_SHA="$(openssl dgst -sha256 -binary "$ZIP_PATH" | openssl base64 -A)"
+      rm -f "$ZIP_PATH.tmp"
+      trap 'rm -f "$ZIP_PATH.tmp"' EXIT
+      curl -fsSL -o "$ZIP_PATH.tmp" -- "$ZIP_URL"
+      ACTUAL_SHA="$(openssl dgst -sha256 -binary "$ZIP_PATH.tmp" | openssl base64 -A)"
       if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
-        rm -f "$ZIP_PATH"
+        rm -f "$ZIP_PATH.tmp"
         echo "SHA-256 mismatch for $ZIP_URL: expected $EXPECTED_SHA, got $ACTUAL_SHA" >&2
         exit 1
       fi
+      mv -f "$ZIP_PATH.tmp" "$ZIP_PATH"
     EOT
   }
 }
@@ -43,7 +49,7 @@ resource "aws_lambda_function" "api" {
   architectures    = ["arm64"]
   filename         = var.lambda_s3_bucket == null ? "${path.module}/lambda.zip" : null
   s3_bucket        = var.lambda_s3_bucket
-  s3_key           = var.lambda_s3_key
+  s3_key           = var.lambda_s3_bucket != null ? var.lambda_s3_key : null
   source_code_hash = var.lambda_zip_sha256
   timeout          = 10
   memory_size      = var.memory_size
@@ -62,17 +68,30 @@ resource "aws_lambda_function" "api" {
       TENANT_CAPS_JSON                = var.tenant_caps_json == null ? "" : var.tenant_caps_json
       TRUST_BAGGAGE_HEADERS           = var.trust_baggage_headers ? "true" : "false"
       AUTO_THROTTLE_ON_SOFT_WARN      = var.auto_throttle_on_soft_warn ? "true" : "false"
+      ENFORCEMENT_MODE                = var.enforcement_mode
     }
   }
 
   lifecycle {
     precondition {
-      condition     = (var.lambda_s3_bucket == null) == (var.lambda_s3_key == null)
-      error_message = "lambda_s3_bucket and lambda_s3_key must either both be set or both be null."
+      condition = (
+        (var.lambda_s3_bucket == null && var.lambda_s3_key == null) ||
+        (
+          trimspace(var.lambda_s3_bucket != null ? var.lambda_s3_bucket : "") != "" &&
+          trimspace(var.lambda_s3_key != null ? var.lambda_s3_key : "") != ""
+        )
+      )
+      error_message = "lambda_s3_bucket and lambda_s3_key must either both be non-empty strings or both be null."
     }
     precondition {
-      condition     = var.lambda_s3_bucket != null || (var.lambda_zip_url != null && var.lambda_zip_sha256 != null)
-      error_message = "Either lambda_s3_bucket and lambda_s3_key or lambda_zip_url and lambda_zip_sha256 must be provided."
+      condition = (
+        trimspace(var.lambda_s3_bucket != null ? var.lambda_s3_bucket : "") != "" ||
+        (
+          trimspace(var.lambda_zip_url != null ? var.lambda_zip_url : "") != "" &&
+          trimspace(var.lambda_zip_sha256 != null ? var.lambda_zip_sha256 : "") != ""
+        )
+      )
+      error_message = "Either non-empty lambda_s3_bucket and lambda_s3_key or non-empty lambda_zip_url and lambda_zip_sha256 must be provided."
     }
     precondition {
       condition     = var.lambda_s3_bucket == null || var.lambda_zip_url == null
