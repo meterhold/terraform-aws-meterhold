@@ -48,9 +48,9 @@ resource "aws_lambda_function" "api" {
   handler          = "index.handler"
   architectures    = ["arm64"]
   filename         = var.lambda_s3_bucket == null ? "${path.module}/lambda.zip" : null
-  s3_bucket        = var.lambda_s3_bucket
-  s3_key           = var.lambda_s3_bucket != null ? var.lambda_s3_key : null
-  source_code_hash = var.lambda_zip_sha256
+  s3_bucket        = var.lambda_s3_bucket != null ? trimspace(var.lambda_s3_bucket) : null
+  s3_key           = var.lambda_s3_bucket != null && var.lambda_s3_key != null ? trimspace(var.lambda_s3_key) : null
+  source_code_hash = var.lambda_zip_sha256 != null ? trimspace(var.lambda_zip_sha256) : null
   timeout          = 10
   memory_size      = var.memory_size
 
@@ -96,6 +96,10 @@ resource "aws_lambda_function" "api" {
     precondition {
       condition     = var.lambda_s3_bucket == null || var.lambda_zip_url == null
       error_message = "Specify either lambda_s3_bucket/lambda_s3_key or lambda_zip_url, not both."
+    }
+    precondition {
+      condition     = var.lambda_zip_sha256 == null || trimspace(var.lambda_zip_sha256) != ""
+      error_message = "lambda_zip_sha256 must be null or a non-empty Base64 SHA-256 string."
     }
   }
 
